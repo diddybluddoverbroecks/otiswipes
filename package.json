@@ -1,0 +1,15 @@
+{
+  "name": "nutella-school-showdown",
+  "version": "1.0.0",
+  "description": "3D Third-Person Action Game with Three.js, Node.js, and Gloppy Nutella Physics",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

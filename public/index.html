@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nutella School Showdown</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div id="top-bar">
+      <div class="stat-box">
+        <span class="label">HEALTH</span>
+        <div class="bar-bg"><div id="hp-fill" class="bar-fill"></div></div>
+      </div>
+      <div class="stat-box">
+        <span class="label">ZONE</span>
+        <span id="zone-text">1. SCHOOL TOILETS</span>
+      </div>
+      <div class="stat-box">
+        <span class="label">MINIONS LEFT</span>
+        <span id="enemy-count">0</span>
+      </div>
+    </div>
+
+    <div id="boss-bar-container" class="hidden">
+      <div id="boss-name">THE PRINCIPAL</div>
+      <div class="boss-bar-bg"><div id="boss-hp-fill"></div></div>
+    </div>
+
+    <div id="crosshair">
+      <div class="ch-dot"></div>
+      <div class="ch-line top"></div>
+      <div class="ch-line bottom"></div>
+      <div class="ch-line left"></div>
+      <div class="ch-line right"></div>
+    </div>
+
+    <div id="prompt-banner" class="hidden">PRESS [R] TO WIPE & RELOAD</div>
+
+    <div id="bottom-bar">
+      <div id="tissue-status">
+        <div id="tissue-icon" class="loaded"></div>
+        <div id="tissue-label">TISSUE: COATED</div>
+      </div>
+      <div id="controls-hint">
+        WASD: Move | SHIFT: Sprint | C: Slide | LMB: Slap | RMB + LMB: Throw | R: Reload
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="modal">
+      <h1>NUTELLA SHOWDOWN</h1>
+      <p>Escape the toilets, clear the school hallways, and defeat the Principal.</p>
+      <div class="key-grid">
+        <div><b>WASD</b> Move</div>
+        <div><b>SHIFT</b> Sprint</div>
+        <div><b>C / CTRL</b> Slide</div>
+        <div><b>LMB</b> Melee Slap (3 hits = KO)</div>
+        <div><b>RMB (Hold)</b> Aim Throw</div>
+        <div><b>R</b> Pocket & Trouser Wipe Reload</div>
+      </div>
+      <button id="start-btn">CLICK TO PLAY</button>
+    </div>
+  </div>
+
+  <div id="end-screen" class="hidden">
+    <div class="modal">
+      <h1 id="end-title">VICTORY</h1>
+      <p id="end-desc">The Principal has been defeated.</p>
+      <button id="restart-btn">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
