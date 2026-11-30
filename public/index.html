@@ -28,6 +28,11 @@
         <span class="label">MINIONS LEFT</span>
         <span id="enemy-count">0</span>
       </div>
+      <div class="stat-box" id="players-stat">
+        <span class="label">PLAYERS</span>
+        <span id="player-count">1</span>
+        <span id="network-status">OFFLINE</span>
+      </div>
     </div>
 
     <div id="boss-bar-container" class="hidden">
@@ -50,25 +55,16 @@
         <div id="tissue-icon" class="loaded"></div>
         <div id="tissue-label">TISSUE: COATED</div>
       </div>
-      <div id="controls-hint">
-        WASD: Move | SHIFT: Sprint | C: Slide | LMB: Slap | RMB + LMB: Throw | R: Reload
+      <div id="special-status">
+        <div class="special-label"><span id="special-name">SPECIAL</span><span id="special-value">READY</span></div>
+        <div class="bar-bg special-bg"><div id="special-fill" class="bar-fill special-fill"></div></div>
+        <div id="taco-count" class="hidden">🌮 × 3</div>
       </div>
-    </div>
-  </div>
-
-  <div id="overlay">
-    <div class="modal">
-      <h1>NUTELLA SHOWDOWN</h1>
-      <p>Escape the toilets, clear the school hallways, and defeat the Principal.</p>
-      <div class="key-grid">
-        <div><b>WASD</b> Move</div>
-        <div><b>SHIFT</b> Sprint</div>
-        <div><b>C / CTRL</b> Slide</div>
-        <div><b>LMB</b> Melee Slap (3 hits = KO)</div>
-        <div><b>RMB (Hold)</b> Aim Throw</div>
-        <div><b>R</b> Pocket & Trouser Wipe Reload</div>
+      <div id="controls-hint" aria-label="Game controls">
+        <div class="controls-title">CONTROLS</div>
+        <div id="control-rows"></div>
+        <div class="controls-note">Click the game to lock cursor · Esc to release</div>
       </div>
-      <button id="start-btn">CLICK TO PLAY</button>
     </div>
   </div>
 
@@ -77,6 +73,31 @@
       <h1 id="end-title">VICTORY</h1>
       <p id="end-desc">The Principal has been defeated.</p>
       <button id="restart-btn">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <div id="character-select" role="dialog" aria-modal="true" aria-labelledby="select-title">
+    <div class="modal character-modal">
+      <div class="eyebrow">NUTELLA SCHOOL SHOWDOWN</div>
+      <h1 id="select-title">CHOOSE YOUR CHARACTER</h1>
+      <p>Pick a character, then jump straight into the school.</p>
+      <div class="character-options">
+        <button class="character-card selected" data-character="blondini">
+          <span class="character-number">01</span><strong>Blondini</strong>
+          <small>Nutella jars · rocket rush</small>
+        </button>
+        <button class="character-card" data-character="stinklo">
+          <span class="character-number">02</span><strong>Stinklo</strong>
+          <small>Breath · healing · taco blast</small>
+        </button>
+        <button class="character-card" data-character="teo">
+          <span class="character-number">03</span><strong>Teo</strong>
+          <small>Light rays · flight · ground slam</small>
+        </button>
+      </div>
+      <label class="player-name-label" for="player-name-input">PLAYER NAME</label>
+      <input id="player-name-input" maxlength="16" value="Player" autocomplete="nickname" />
+      <button id="spawn-btn" class="spawn-button">SPAWN AS BLONDINI</button>
     </div>
   </div>
 

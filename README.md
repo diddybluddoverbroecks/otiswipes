@@ -21,3 +21,10 @@ A 3D third-person action game built with Three.js and Express, ready for Render 
 2. Create a new **Web Service** on Render.
 3. Build Command: `npm install`
 4. Start Command: `npm start`
+
+The game server also hosts the `/multiplayer` WebSocket endpoint on the same Render port. Render terminates HTTPS in front of the service, and the browser automatically uses a secure WebSocket (`wss`) connection there.
+
+## Multiplayer
+- Choose Blondini, Stinklo, or Teo before spawning.
+- Enter a player name; connected players and their selected characters appear in the level.
+- A multiplayer connection is established automatically after spawning. The game remains playable if the connection is unavailable.

@@ -27,7 +27,7 @@ const physics = new GloppyNutellaPhysics(scene, colliders);
 // ==========================================
 // 2. PLAYER STATE & CONTROLLER
 // ==========================================
-const playerRig = createPlayerRig();
+let playerRig = createPlayerRig('blondini');
 scene.add(playerRig.root);
 
 const player = {
@@ -35,13 +35,22 @@ const player = {
   rig: playerRig,
   hp: 100,
   maxHp: 100,
+  character: 'blondini',
   vel: new THREE.Vector3(),
+  verticalVelocity: 0,
   yaw: 0,
   pitch: 0.18,
   isSprinting: false,
   isSliding: false,
   slideTimer: 0,
   slideDir: new THREE.Vector3(),
+  slideJumpSpeed: 0,
+  isFlying: false,
+  stompTimer: 0,
+  rocketTimer: 0,
+  specialCharge: 100,
+  tacos: 3,
+  abilityCooldown: 0,
   isADS: false,
   hasNutella: true,
   isReloading: false,
@@ -53,10 +62,51 @@ const player = {
 // Spawn in the School Toilets
 player.group.position.set(0, 0, 8.5);
 
-// Dynamic Flashlight / Rim Light attached to player for crisp specular glop highlights
-const playerRimLight = new THREE.PointLight(0xfff7ed, 3.2, 9);
+// Dynamic rim light follows the selected player character.
+let playerRimLight = new THREE.PointLight(0xfff7ed, 3.2, 9);
 playerRimLight.position.set(0.6, 2.2, 0.6);
 player.group.add(playerRimLight);
+
+let selectedCharacter = 'blondini';
+let gameStarted = false;
+const characterSelect = document.getElementById('character-select');
+const spawnButton = document.getElementById('spawn-btn');
+const playerNameInput = document.getElementById('player-name-input');
+const characterCards = [...document.querySelectorAll('.character-card')];
+
+function setCharacter(character) {
+  selectedCharacter = character;
+  player.character = character;
+  const oldPosition = player.group.position.clone();
+  scene.remove(player.group);
+  playerRig = createPlayerRig(character);
+  player.group = playerRig.root;
+  player.rig = playerRig;
+  player.group.position.copy(oldPosition);
+  scene.add(player.group);
+  playerRimLight = new THREE.PointLight(character === 'teo' ? 0x8deaff : 0xfff7ed, 3.2, 9);
+  playerRimLight.position.set(0.6, 2.2, 0.6);
+  player.group.add(playerRimLight);
+  const names = { blondini: 'BLONDINI ROCKET', stinklo: 'STINKLO TACOS', teo: 'TEO ASCENSION' };
+  document.getElementById('special-name').textContent = names[character];
+  document.getElementById('taco-count').classList.toggle('hidden', character !== 'stinklo');
+  document.getElementById('control-rows').innerHTML = character === 'blondini'
+    ? '<div class="control-row"><kbd>W A S D</kbd><span>Move</span></div><div class="control-row"><kbd>SHIFT</kbd><span>Sprint</span></div><div class="control-row"><kbd>C → SPACE</kbd><span>Slide-jump</span></div><div class="control-row"><kbd>LMB / RMB+LMB</kbd><span>Wipe / jar</span></div><div class="control-row"><kbd>D</kbd><span>Rocket (charged)</span></div>'
+    : character === 'stinklo'
+      ? '<div class="control-row"><kbd>W A S D</kbd><span>Move</span></div><div class="control-row"><kbd>SHIFT · C → SPACE</kbd><span>Sprint · slide-jump</span></div><div class="control-row"><kbd>LMB</kbd><span>Breath (taco)</span></div><div class="control-row"><kbd>RMB</kbd><span>Weee heal (taco)</span></div><div class="control-row"><kbd>E</kbd><span>Area blast (taco)</span></div>'
+      : '<div class="control-row"><kbd>W A S D</kbd><span>Move</span></div><div class="control-row"><kbd>SPACE × 2</kbd><span>Toggle flight</span></div><div class="control-row"><kbd>LMB</kbd><span>Light rays</span></div><div class="control-row"><kbd>RMB</kbd><span>Sky slam</span></div><div class="control-row"><kbd>C → SPACE</kbd><span>Slide-jump</span></div>';
+}
+
+for (const card of characterCards) {
+  card.addEventListener('click', () => {
+    characterCards.forEach((item) => item.classList.toggle('selected', item === card));
+    setCharacter(card.dataset.character);
+    spawnButton.textContent = `SPAWN AS ${card.querySelector('strong').textContent.toUpperCase()}`;
+  });
+}
+
+setCharacter('blondini');
+document.querySelector('#control-rows .control-row:last-child').innerHTML = '<kbd>D x2</kbd><span>Rocket (charged)</span>';
 
 // Parabolic Throw Trajectory Line (Visible in ADS)
 const arcPoints = [];
@@ -71,8 +121,10 @@ scene.add(trajectoryLine);
 // 3. ENEMIES (COILY MINIONS) & PRINCIPAL BOSS
 // ==========================================
 const enemies = [];
+const tacoPickups = [];
 let boss = null;
 let bossActive = false;
+let nextEnemyId = 0;
 
 function spawnMinion(x, z) {
   const rig = createMinionRig(false);
@@ -80,6 +132,7 @@ function spawnMinion(x, z) {
   scene.add(rig.group);
   enemies.push({
     ...rig,
+    networkEnemyId: nextEnemyId++,
     hp: 3, // Takes 3 slaps to kill
     maxHp: 3,
     dead: false,
@@ -125,23 +178,145 @@ function populateLevel() {
   spawnPrincipalBoss();
 }
 
+function createTacoPickup(x, z) {
+  const group = new THREE.Group();
+  const shell = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 6, 14, Math.PI), new THREE.MeshStandardMaterial({ color: 0xe6ac4e, roughness: 0.66, side: THREE.DoubleSide }));
+  shell.rotation.z = Math.PI;
+  shell.rotation.x = Math.PI / 2;
+  group.add(shell);
+  const filling = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: 0x5d9d59, roughness: 0.8 }));
+  filling.position.set(0, 0.03, -0.02);
+  group.add(filling);
+  group.position.set(x, 0.55, z);
+  scene.add(group);
+  tacoPickups.push({ group, x, z, active: true, respawnTimer: 0, phase: Math.random() * Math.PI * 2 });
+}
+
 populateLevel();
+createTacoPickup(-7, -39);
+createTacoPickup(7, -47);
+createTacoPickup(0, -63);
+createTacoPickup(0, -29);
 
 // ==========================================
 // 4. INPUT HANDLING & POINTER LOCK
 // ==========================================
 const keys = {};
 let isLocked = false;
+let lastJumpTap = 0;
+let lastSpecialTap = 0;
+let networkSocket = null;
+let networkId = null;
+let networkTimer = 0;
+const remotePlayers = new Map();
 
-const overlay = document.getElementById('overlay');
 const endScreen = document.getElementById('end-screen');
-const startBtn = document.getElementById('start-btn');
 const restartBtn = document.getElementById('restart-btn');
 const crosshair = document.getElementById('crosshair');
 
-startBtn.addEventListener('click', () => {
-  document.body.requestPointerLock();
+// The level starts as soon as it loads. Clicking the view only captures the
+// mouse so look controls work without an extra start screen.
+renderer.domElement.tabIndex = 0;
+renderer.domElement.setAttribute('aria-label', 'Game view. Click to capture the mouse.');
+renderer.domElement.addEventListener('click', () => {
+  if (gameStarted && !isLocked && player.hp > 0 && !boss?.dead) {
+    const lockRequest = document.body.requestPointerLock?.();
+    if (lockRequest?.catch) lockRequest.catch(() => {});
+  }
 });
+
+spawnButton.addEventListener('click', () => {
+  gameStarted = true;
+  characterSelect.classList.add('hidden');
+  connectMultiplayer();
+  const lockRequest = document.body.requestPointerLock?.();
+  if (lockRequest?.catch) lockRequest.catch(() => {});
+});
+
+function addRemotePlayer(data) {
+  if (!data?.id || data.id === networkId || remotePlayers.has(data.id)) return;
+  const rig = createPlayerRig(data.character || 'blondini');
+  scene.add(rig.root);
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 256;
+  labelCanvas.height = 64;
+  const ctx = labelCanvas.getContext('2d');
+  ctx.fillStyle = 'rgba(10, 15, 18, 0.78)';
+  ctx.roundRect(8, 10, 240, 44, 18);
+  ctx.fill();
+  ctx.fillStyle = '#f3eee1';
+  ctx.font = 'bold 24px Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(String(data.name || 'Player').slice(0, 16), 128, 40);
+  const labelTexture = new THREE.CanvasTexture(labelCanvas);
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthTest: false }));
+  label.scale.set(1.8, 0.45, 1);
+  label.position.set(0, 2.65, 0);
+  rig.root.add(label);
+  const record = { rig, labelTexture, targetPosition: new THREE.Vector3(), targetYaw: 0, character: data.character || 'blondini' };
+  record.walkCycle = Math.random() * 4;
+  remotePlayers.set(data.id, record);
+  updateRemotePlayer(data);
+  updatePlayerCount();
+}
+
+function updateRemotePlayer(data) {
+  if (!data?.id || data.id === networkId) return;
+  if (!remotePlayers.has(data.id)) addRemotePlayer(data);
+  const remote = remotePlayers.get(data.id);
+  if (!remote) return;
+  if (data.character && data.character !== remote.character) {
+    scene.remove(remote.rig.root);
+    remote.rig = createPlayerRig(data.character);
+    remote.rig.root.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: remote.labelTexture, transparent: true, depthTest: false })));
+    const label = remote.rig.root.children[remote.rig.root.children.length - 1];
+    label.scale.set(1.8, 0.45, 1);
+    label.position.set(0, 2.65, 0);
+    scene.add(remote.rig.root);
+    remote.character = data.character;
+  }
+  remote.targetPosition.set(Number(data.x) || 0, Number(data.y) || 0, Number(data.z) || 0);
+  remote.targetYaw = Number(data.yaw) || 0;
+}
+
+function updatePlayerCount() {
+  document.getElementById('player-count').textContent = String(remotePlayers.size + 1);
+}
+
+function connectMultiplayer() {
+  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const socket = new WebSocket(`${protocol}//${location.host}/multiplayer`);
+  networkSocket = socket;
+  socket.addEventListener('open', () => {
+    document.getElementById('network-status').textContent = 'ONLINE';
+    socket.send(JSON.stringify({ type: 'join', name: playerNameInput.value.trim() || 'Player', character: player.character }));
+  });
+  socket.addEventListener('message', (event) => {
+    let message;
+    try { message = JSON.parse(event.data); } catch { return; }
+    if (message.type === 'welcome') {
+      networkId = message.id;
+      (message.players || []).forEach(addRemotePlayer);
+    } else if (message.type === 'joined') {
+      networkId = message.id;
+      if (message.player) player.group.position.set(message.player.x, message.player.y, message.player.z);
+    } else if (message.type === 'player-joined' || message.type === 'player-state') {
+      updateRemotePlayer(message.player);
+    } else if (message.type === 'player-action') {
+      handleRemoteAction(message.action, message.player);
+    } else if (message.type === 'player-left') {
+      const remote = remotePlayers.get(message.id);
+      if (remote) {
+        scene.remove(remote.rig.root);
+        remote.labelTexture.dispose();
+        remotePlayers.delete(message.id);
+        updatePlayerCount();
+      }
+    }
+  });
+  socket.addEventListener('close', () => { document.getElementById('network-status').textContent = 'OFFLINE'; });
+  socket.addEventListener('error', () => { document.getElementById('network-status').textContent = 'OFFLINE'; });
+}
 
 restartBtn.addEventListener('click', () => {
   location.reload();
@@ -149,28 +324,49 @@ restartBtn.addEventListener('click', () => {
 
 document.addEventListener('pointerlockchange', () => {
   isLocked = document.pointerLockElement === document.body;
-  if (isLocked) {
-    overlay.classList.add('hidden');
-  } else if (player.hp > 0 && (!boss || !boss.dead)) {
-    overlay.classList.remove('hidden');
-  }
 });
 
 window.addEventListener('keydown', (e) => {
+  if (!gameStarted || e.repeat) return;
   keys[e.code] = true;
 
-  // Slide trigger (C or Control while moving)
-  if ((e.code === 'KeyC' || e.code === 'ControlLeft') && !player.isSliding && isLocked) {
+  // A slide is only available from a sprint; jumping during it converts its momentum into a launch.
+  if ((e.code === 'KeyC' || e.code === 'ControlLeft') && !player.isSliding && keys['ShiftLeft'] && player.hp > 0 && !boss?.dead) {
     const moveDir = getDesiredMoveDir();
     if (moveDir.lengthSq() > 0.01) {
       player.isSliding = true;
-      player.slideTimer = 0.65;
+      player.slideTimer = 0.72;
       player.slideDir.copy(moveDir).normalize();
     }
   }
 
+  if (e.code === 'Space') {
+    const now = performance.now();
+    if (player.character === 'teo' && now - lastJumpTap < 360) {
+      player.isFlying = !player.isFlying;
+      player.verticalVelocity = 0;
+    } else if (player.isSliding) {
+      player.isSliding = false;
+      player.slideJumpSpeed = 15;
+      player.verticalVelocity = 12;
+    } else if (player.group.position.y <= 0.02 && !player.isFlying) {
+      player.verticalVelocity = 7;
+    }
+    lastJumpTap = now;
+  }
+
+  // D is also the right strafe key, so a deliberate double tap activates Blondini's charged rush.
+  if (e.code === 'KeyD' && player.character === 'blondini' && player.specialCharge >= 100 && performance.now() - lastSpecialTap < 360) {
+    activateBlondiniRocket();
+    lastSpecialTap = 0;
+  } else if (e.code === 'KeyD') {
+    lastSpecialTap = performance.now();
+  }
+
+  if (e.code === 'KeyE' && player.character === 'stinklo') useStinkloBlast();
+
   // Reload trigger (R)
-  if (e.code === 'KeyR' && !player.hasNutella && !player.isReloading && isLocked) {
+  if (e.code === 'KeyR' && player.character === 'blondini' && !player.hasNutella && !player.isReloading && player.hp > 0 && !boss?.dead) {
     startTrouserWipeReload();
   }
 });
@@ -180,22 +376,27 @@ window.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('mousemove', (e) => {
-  if (!isLocked) return;
+  if (!gameStarted || player.hp <= 0 || boss?.dead) return;
+  if (!isLocked && e.target !== renderer.domElement) return;
   const sensitivity = player.isADS ? 0.0014 : 0.0022;
   player.yaw -= e.movementX * sensitivity;
   player.pitch = Math.max(-0.45, Math.min(0.75, player.pitch + e.movementY * sensitivity));
 });
 
 window.addEventListener('mousedown', (e) => {
-  if (!isLocked) return;
+  if (!gameStarted || player.hp <= 0 || boss?.dead || (!isLocked && e.target !== renderer.domElement)) return;
 
   if (e.button === 2) {
-    // Right Click: Aim Down Sights
-    player.isADS = true;
-    crosshair.classList.add('ads');
+    if (player.character === 'stinklo') useStinkloHeal();
+    else if (player.character === 'teo') useTeoSlam();
+    else {
+      player.isADS = true;
+      crosshair.classList.add('ads');
+    }
   } else if (e.button === 0) {
-    // Left Click: Throw if aiming, else Slap
-    if (player.isADS) {
+    if (player.character === 'stinklo') useStinkloBreath();
+    else if (player.character === 'teo') useTeoLightRay();
+    else if (player.isADS) {
       throwNutellaTissue();
     } else {
       performMeleeSlap();
@@ -204,7 +405,7 @@ window.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 2) {
+  if (e.button === 2 && player.character === 'blondini') {
     player.isADS = false;
     crosshair.classList.remove('ads');
     trajectoryLine.visible = false;
@@ -249,6 +450,120 @@ function throwNutellaTissue() {
   spawnPos.add(rightOffset);
 
   physics.spawnTissueProjectile(spawnPos, getThrowVelocity(), false);
+}
+
+function consumeTaco() {
+  if (player.tacos <= 0 || player.abilityCooldown > 0) return false;
+  player.tacos -= 1;
+  player.abilityCooldown = 0.35;
+  document.getElementById('taco-count').textContent = `🌮 × ${player.tacos}`;
+  return true;
+}
+
+function broadcastAction(action) {
+  if (networkSocket?.readyState === WebSocket.OPEN) networkSocket.send(JSON.stringify({ type: 'action', action }));
+}
+
+function blastEnemies(center, radius, bossDamage = 0) {
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+  for (const enemy of enemies) {
+    if (enemy.dead || enemy.group.position.distanceTo(center) > radius) continue;
+    damageEnemy(enemy, enemy.isBoss ? bossDamage : enemy.hp, forward, true);
+  }
+  if (boss && !boss.dead && boss.group.position.distanceTo(center) <= radius && bossDamage > 0 && !enemies.includes(boss)) {
+    damageEnemy(boss, bossDamage, forward, true);
+  }
+  physics.spawnGloppySplash(center.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3(0, 1, 0), 32, 1.6);
+}
+
+function useStinkloBreath() {
+  if (player.character !== 'stinklo' || !consumeTaco()) return;
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+  for (const enemy of enemies) {
+    if (enemy.dead) continue;
+    const delta = enemy.group.position.clone().sub(player.group.position);
+    const distance = delta.length();
+    if (distance < 7 && forward.dot(delta.normalize()) > 0.65) damageEnemy(enemy, enemy.isBoss ? 4 : 1.2, forward, true);
+  }
+  const breath = new THREE.Mesh(new THREE.ConeGeometry(1.15, 5.8, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0x8fcb71, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+  breath.position.copy(player.group.position).add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(forward, 3.2);
+  breath.rotation.x = -Math.PI / 2;
+  scene.add(breath);
+  setTimeout(() => { scene.remove(breath); breath.geometry.dispose(); breath.material.dispose(); }, 260);
+  broadcastAction('breath');
+}
+
+function useStinkloHeal() {
+  if (player.character !== 'stinklo' || !consumeTaco()) return;
+  player.hp = Math.min(player.maxHp, player.hp + 25);
+  document.getElementById('hp-fill').style.width = `${player.hp}%`;
+  broadcastAction('heal');
+}
+
+function useStinkloBlast() {
+  if (player.character !== 'stinklo' || !consumeTaco()) return;
+  blastEnemies(player.group.position.clone(), 13, 18);
+  broadcastAction('stinklo-blast');
+}
+
+function useTeoLightRay() {
+  if (player.character !== 'teo' || player.abilityCooldown > 0) return;
+  player.abilityCooldown = 0.24;
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+  const centerOrigin = player.group.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+  for (const enemy of enemies) {
+    if (enemy.dead) continue;
+    const delta = enemy.group.position.clone().add(new THREE.Vector3(0, 1, 0)).sub(centerOrigin);
+    if (delta.length() < 28 && forward.dot(delta.normalize()) > 0.94) damageEnemy(enemy, enemy.isBoss ? 12 : enemy.hp, forward, true);
+  }
+  for (const origin of [
+    player.group.position.clone().add(new THREE.Vector3(0.4, 1.45, 0)),
+    player.group.position.clone().add(new THREE.Vector3(-0.4, 1.45, 0))
+  ]) {
+    const target = origin.clone().addScaledVector(forward, 28);
+    const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([origin, target]), new THREE.LineBasicMaterial({ color: 0x9ff4ff, transparent: true, opacity: 0.95 }));
+    scene.add(ray);
+    setTimeout(() => { scene.remove(ray); ray.geometry.dispose(); ray.material.dispose(); }, 130);
+  }
+}
+
+function useTeoSlam() {
+  if (player.character !== 'teo' || player.stompTimer > 0 || player.abilityCooldown > 0) return;
+  player.abilityCooldown = 1.1;
+  player.stompTimer = 0.85;
+  player.verticalVelocity = 15;
+  broadcastAction('teo-slam');
+}
+
+function activateBlondiniRocket() {
+  if (player.character !== 'blondini' || player.specialCharge < 100) return;
+  player.specialCharge = 0;
+  player.rocketTimer = 1.15;
+  player.verticalVelocity = 8;
+  const direction = getDesiredMoveDir();
+  if (direction.lengthSq() < 0.01) direction.set(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+  player.slideDir.copy(direction.normalize());
+  player.slideJumpSpeed = 22;
+}
+
+function handleRemoteAction(action, remote) {
+  if (!remote || remote.id === networkId) return;
+  const center = new THREE.Vector3(remote.x, remote.y || 0, remote.z);
+  if (action === 'heal' && player.group.position.distanceTo(center) < 8) {
+    player.hp = Math.min(player.maxHp, player.hp + 25);
+    document.getElementById('hp-fill').style.width = `${player.hp}%`;
+  } else if (action === 'stinklo-blast') {
+    blastEnemies(center, 13, 18);
+  } else if (action === 'teo-slam') {
+    blastEnemies(center, 12, 14);
+  } else if (action === 'breath') {
+    const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), remote.yaw || 0);
+    for (const enemy of enemies) {
+      if (enemy.dead) continue;
+      const delta = enemy.group.position.clone().sub(center);
+      if (delta.length() < 7 && forward.dot(delta.normalize()) > 0.65) damageEnemy(enemy, enemy.isBoss ? 4 : 1.2, forward, true);
+    }
+  }
 }
 
 function performMeleeSlap() {
@@ -297,10 +612,15 @@ function performMeleeSlap() {
   }
 }
 
-function damageEnemy(target, amount, knockDir) {
+function damageEnemy(target, amount, knockDir, ranged = false) {
   if (target.dead) return;
   target.hp -= amount;
   target.knockback.copy(knockDir).multiplyScalar(target.isBoss ? 2.5 : 7.5);
+  if (ranged && !target.isBoss && target.rigRoot) {
+    target.knockedDown = true;
+    target.gettingUp = false;
+    target.knockdownTimer = 1.25;
+  }
 
   if (target.hp <= 0) {
     target.dead = true;
@@ -330,7 +650,8 @@ function damagePlayer(amount) {
 }
 
 function triggerEndScreen(won) {
-  document.exitPointerLock();
+  document.exitPointerLock?.();
+  networkSocket?.close();
   endScreen.classList.remove('hidden');
   document.getElementById('end-title').textContent = won ? 'SCHOOL CLEARED!' : 'COVERED IN NUTELLA';
   document.getElementById('end-desc').textContent = won
@@ -390,6 +711,28 @@ function resolveCircleAABBCollision(pos, radius) {
   }
 }
 
+function updateTacoPickups(dt, elapsed) {
+  for (const pickup of tacoPickups) {
+    if (!pickup.active) {
+      pickup.respawnTimer -= dt;
+      if (pickup.respawnTimer <= 0) {
+        pickup.active = true;
+        pickup.group.visible = true;
+      }
+      continue;
+    }
+    pickup.group.position.y = 0.55 + Math.sin(elapsed * 2.6 + pickup.phase) * 0.12;
+    pickup.group.rotation.y += dt * 0.9;
+    if (gameStarted && player.character === 'stinklo' && player.tacos < 3 && player.group.position.distanceTo(new THREE.Vector3(pickup.x, 0, pickup.z)) < 1.45) {
+      player.tacos = Math.min(3, player.tacos + 1);
+      document.getElementById('taco-count').textContent = `🌮 × ${player.tacos}`;
+      pickup.active = false;
+      pickup.respawnTimer = 14;
+      pickup.group.visible = false;
+    }
+  }
+}
+
 // ==========================================
 // 7. MAIN GAME LOOP
 // ==========================================
@@ -402,13 +745,41 @@ function animate() {
 
   // Subtle flickering bathroom light
   toiletLight.intensity = 15 + Math.sin(elapsed * 28) * 1.5 + (Math.random() > 0.94 ? -5 : 0);
+  updateTacoPickups(dt, elapsed);
 
-  if (isLocked && player.hp > 0) {
+  if (gameStarted && player.hp > 0 && !boss?.dead) {
     updatePlayer(dt);
     updateEnemies(dt);
     updateBoss(dt);
     physics.update(dt, enemies, boss, player, damageEnemy, damagePlayer);
     updateZoneAndHUD();
+    player.specialCharge = Math.min(100, player.specialCharge + dt * 5.5);
+    player.abilityCooldown = Math.max(0, player.abilityCooldown - dt);
+    const specialFill = player.character === 'stinklo' ? (player.tacos / 3) * 100 : player.specialCharge;
+    document.getElementById('special-fill').style.width = `${specialFill}%`;
+    document.getElementById('special-value').textContent = player.character === 'stinklo'
+      ? `${player.tacos} TACOS`
+      : player.character === 'teo' ? 'ASCENDED' : player.specialCharge >= 100 ? 'READY' : `${Math.floor(player.specialCharge)}%`;
+    networkTimer += dt;
+    if (networkSocket?.readyState === WebSocket.OPEN && networkTimer >= 0.05) {
+      networkTimer = 0;
+      networkSocket.send(JSON.stringify({
+        type: 'state', character: player.character, x: player.group.position.x, y: player.group.position.y,
+        z: player.group.position.z, yaw: player.yaw, pitch: player.pitch, hp: player.hp
+      }));
+    }
+  }
+
+  for (const remote of remotePlayers.values()) {
+    remote.rig.root.position.lerp(remote.targetPosition, Math.min(1, dt * 12));
+    remote.rig.root.rotation.y = THREE.MathUtils.lerp(remote.rig.root.rotation.y, remote.targetYaw, Math.min(1, dt * 12));
+    const moving = remote.rig.root.position.distanceTo(remote.targetPosition) > 0.06;
+    remote.walkCycle += dt * (moving ? 10 : 0);
+    const swing = moving ? Math.sin(remote.walkCycle) * 0.48 : 0;
+    remote.rig.leftLeg.rotation.x = THREE.MathUtils.lerp(remote.rig.leftLeg.rotation.x, swing, Math.min(1, dt * 9));
+    remote.rig.rightLeg.rotation.x = THREE.MathUtils.lerp(remote.rig.rightLeg.rotation.x, -swing, Math.min(1, dt * 9));
+    remote.rig.leftArm.rotation.x = THREE.MathUtils.lerp(remote.rig.leftArm.rotation.x, -swing * 0.55, Math.min(1, dt * 9));
+    remote.rig.rightArm.rotation.x = THREE.MathUtils.lerp(remote.rig.rightArm.rotation.x, swing * 0.55, Math.min(1, dt * 9));
   }
 
   renderer.render(scene, camera);
@@ -423,7 +794,15 @@ function updatePlayer(dt) {
   crosshair.classList.toggle('sprint', player.isSprinting);
 
   // Speed & Sliding Physics
-  if (player.isSliding) {
+  if (player.rocketTimer > 0) {
+    player.rocketTimer = Math.max(0, player.rocketTimer - dt);
+    player.group.position.addScaledVector(player.slideDir, Math.max(7, 22 * (player.rocketTimer / 1.15)) * dt);
+    player.rocketTrailTimer = (player.rocketTrailTimer || 0) - dt;
+    if (player.rocketTrailTimer <= 0) {
+      player.rocketTrailTimer = 0.09;
+      physics.spawnGloppySplash(player.group.position.clone().add(new THREE.Vector3(0, 0.75, 0)), player.slideDir.clone().negate(), 5, 0.55);
+    }
+  } else if (player.isSliding) {
     player.slideTimer -= dt;
     const slideSpeed = 12.5 * (player.slideTimer / 0.65) + 4.5;
     player.group.position.addScaledVector(player.slideDir, slideSpeed * dt);
@@ -433,6 +812,32 @@ function updatePlayer(dt) {
   } else {
     const speed = player.isADS ? 4.2 : player.isSprinting ? 9.8 : 6.2;
     player.group.position.addScaledVector(moveDir, speed * dt);
+  }
+
+  if (player.slideJumpSpeed > 0) {
+    player.group.position.addScaledVector(player.slideDir, player.slideJumpSpeed * dt);
+    player.slideJumpSpeed = Math.max(0, player.slideJumpSpeed - 22 * dt);
+  }
+
+  if (player.isFlying) {
+    const lift = keys['Space'] ? 7 : keys['ControlLeft'] ? -7 : 0;
+    player.group.position.y = THREE.MathUtils.clamp(player.group.position.y + lift * dt, 0, 20);
+  } else if (player.group.position.y > 0 || player.verticalVelocity > 0) {
+    player.group.position.y += player.verticalVelocity * dt;
+    player.verticalVelocity -= 27 * dt;
+    if (player.group.position.y <= 0) {
+      player.group.position.y = 0;
+      player.verticalVelocity = 0;
+    }
+  }
+
+  if (player.stompTimer > 0) {
+    player.stompTimer -= dt;
+    if (player.stompTimer <= 0) {
+      player.group.position.y = 0;
+      player.verticalVelocity = 0;
+      blastEnemies(player.group.position.clone(), 12, 14);
+    }
   }
 
   resolveCircleAABBCollision(player.group.position, 0.45);
@@ -549,6 +954,24 @@ function updatePlayer(dt) {
 function updateEnemies(dt) {
   for (const enemy of enemies) {
     if (enemy.dead) continue;
+
+    if (enemy.knockedDown) {
+      enemy.knockdownTimer -= dt;
+      enemy.rigRoot.rotation.x = THREE.MathUtils.lerp(enemy.rigRoot.rotation.x, Math.PI / 2, Math.min(1, dt * 18));
+      if (enemy.knockdownTimer <= 0) {
+        enemy.knockedDown = false;
+        enemy.gettingUp = true;
+      }
+      continue;
+    }
+    if (enemy.gettingUp) {
+      enemy.rigRoot.rotation.x = THREE.MathUtils.lerp(enemy.rigRoot.rotation.x, 0, Math.min(1, dt * 4.5));
+      if (Math.abs(enemy.rigRoot.rotation.x) < 0.04) {
+        enemy.rigRoot.rotation.x = 0;
+        enemy.gettingUp = false;
+      }
+      continue;
+    }
 
     // Apply knockback decay
     if (enemy.knockback.lengthSq() > 0.05) {

@@ -42,20 +42,16 @@ export class GloppyNutellaPhysics {
       glob.scale.set(1.1, 0.9, 1.4);
       group.add(glob);
     } else {
-      // Draped white tissue with Nutella smear
-      const tissueGeo = new THREE.ConeGeometry(0.18, 0.38, 12, 1, true);
-      const tissueMat = new THREE.MeshStandardMaterial({
-        color: 0xf8fafc,
-        side: THREE.DoubleSide,
-        roughness: 0.85
-      });
-      const tissue = new THREE.Mesh(tissueGeo, tissueMat);
-      tissue.rotation.x = Math.PI / 2;
-      group.add(tissue);
-
-      const smear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), this.nutellaMat);
-      smear.scale.set(1.2, 0.6, 1.4);
-      group.add(smear);
+      // Small jar projectile with a bright lid and a visible Nutella label.
+      const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x4b2412, roughness: 0.22, clearcoat: 0.9 });
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.34, 12), glassMat);
+      group.add(jar);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 12), new THREE.MeshStandardMaterial({ color: 0xe6d4a8, roughness: 0.42 }));
+      lid.position.y = 0.2;
+      group.add(lid);
+      const label = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.163, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0xd63b2f, roughness: 0.48 }));
+      label.position.y = -0.02;
+      group.add(label);
     }
 
     this.scene.add(group);
@@ -182,7 +178,7 @@ export class GloppyNutellaPhysics {
           if (nextPos.distanceTo(enemyCenter) < 0.75) {
             impacted = true;
             hitNormal.copy(p.vel).normalize().negate();
-            onEnemyHit(enemy, 3, p.vel.clone().normalize()); // Thrown tissue = 3 dmg (instant KO)
+            onEnemyHit(enemy, 1.5, p.vel.clone().normalize(), true); // Jar hits knock minions down without defeating them at once.
             break;
           }
         }
@@ -191,7 +187,7 @@ export class GloppyNutellaPhysics {
           if (nextPos.distanceTo(bossCenter) < 1.8) {
             impacted = true;
             hitNormal.copy(p.vel).normalize().negate();
-            onEnemyHit(boss, 4, p.vel.clone().normalize());
+            onEnemyHit(boss, 4, p.vel.clone().normalize(), true);
           }
         }
       } else if (!impacted && p.isBossSpit) {

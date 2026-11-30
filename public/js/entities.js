@@ -1,15 +1,21 @@
 import * as THREE from 'three';
 import { createNutellaTissueTexture, createPoloCrestTexture } from './textures.js';
 
-export function createPlayerRig() {
+export function createPlayerRig(character = 'blondini') {
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a77c, roughness: 0.65 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x172a3a, roughness: 0.75 });
+  const looks = {
+    blondini: { skin: 0xe0b18a, shirt: 0x173545, hair: 0xe7c94e, eyes: 0x35d3c0 },
+    stinklo: { skin: 0xc78d68, shirt: 0x2f6a51, hair: 0x171616, eyes: 0x4b382c },
+    teo: { skin: 0xf0c79b, shirt: 0x6d4bcc, hair: 0xffd76b, eyes: 0x8ee9ff }
+  };
+  const look = looks[character] || looks.blondini;
+  const skinMat = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.65 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: 0.75, emissive: character === 'teo' ? 0x160b35 : 0x000000 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.85 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.45 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.45 });
 
   // Torso (Blocky low-poly silhouette matching reference)
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.34), shirtMat);
@@ -33,26 +39,37 @@ export function createPlayerRig() {
   head.castShadow = true;
   headGroup.add(head);
 
-  // Spiky Yellow Crown Hair
-  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.21, 0.14, 14), hairMat);
-  crownBase.position.y = 0.12;
-  headGroup.add(crownBase);
-
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 6), hairMat);
-    spike.position.set(Math.cos(angle) * 0.14, 0.23, Math.sin(angle) * 0.14);
-    spike.rotation.z = -Math.cos(angle) * 0.25;
-    spike.rotation.x = Math.sin(angle) * 0.25;
-    headGroup.add(spike);
+  if (character === 'stinklo') {
+    // Dense rounded curls and a soft fringe.
+    const curlGeo = new THREE.IcosahedronGeometry(0.075, 1);
+    for (let i = 0; i < 34; i++) {
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / 34) * 0.72;
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+      const curl = new THREE.Mesh(curlGeo, hairMat);
+      curl.position.set(0.22 * Math.sin(phi) * Math.cos(theta), 0.06 + 0.2 * Math.cos(phi), 0.2 * Math.sin(phi) * Math.sin(theta));
+      headGroup.add(curl);
+    }
+  } else {
+    // Blondini's signature spiked blond hair; Teo gets a brighter golden crown.
+    const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.21, 0.14, 14), hairMat);
+    crownBase.position.y = 0.12;
+    headGroup.add(crownBase);
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(character === 'teo' ? 0.075 : 0.065, character === 'teo' ? 0.21 : 0.18, 6), hairMat);
+      spike.position.set(Math.cos(angle) * 0.14, 0.23, Math.sin(angle) * 0.14);
+      spike.rotation.z = -Math.cos(angle) * 0.25;
+      spike.rotation.x = Math.sin(angle) * 0.25;
+      headGroup.add(spike);
+    }
+    const centerSpike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), hairMat);
+    centerSpike.position.y = 0.26;
+    headGroup.add(centerSpike);
   }
-  const centerSpike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), hairMat);
-  centerSpike.position.y = 0.26;
-  headGroup.add(centerSpike);
 
   // Eyes & Lips (Facing -Z forward)
   const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: look.eyes });
   const lipMat = new THREE.MeshStandardMaterial({ color: 0xb85d6f, roughness: 0.4 });
 
   [-0.075, 0.075].forEach((x) => {
@@ -65,7 +82,7 @@ export function createPlayerRig() {
     headGroup.add(pupil);
   });
 
-  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.016, 8, 16), lipMat);
+  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.036, character === 'blondini' ? 0.021 : 0.014, 8, 16), lipMat);
   lips.position.set(0, -0.08, -0.2);
   lips.scale.set(1.25, 0.85, 0.8);
   headGroup.add(lips);
@@ -149,7 +166,8 @@ export function createPlayerRig() {
     tissueMat,
     hangingDrop,
     coatedTex,
-    cleanTex
+    cleanTex,
+    character
   };
 }
 
